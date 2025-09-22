@@ -508,15 +508,12 @@
         }
         
         function setupFirestoreListeners() {
-            if (!userId) return;
-            // Use a consistent collection path for all users of this app instance.
-            // A collection path must have an odd number of segments.
-            // The path structure will be: budget_apps/{projectId}/transactions/{docId}
-            const projectDocPath = `budget_apps/${firebaseConfig.projectId}`;
+            if (!db || !firebaseConfig.projectId) return;
 
-            transactionsCollectionRef = collection(db, projectDocPath, 'transactions');
-            liabilitiesCollectionRef = collection(db, projectDocPath, 'liabilities');
-            receivablesCollectionRef = collection(db, projectDocPath, 'receivables');
+            // CORRECTED: Pass path segments as separate arguments to collection()
+            transactionsCollectionRef = collection(db, 'budget_apps', firebaseConfig.projectId, 'transactions');
+            liabilitiesCollectionRef = collection(db, 'budget_apps', firebaseConfig.projectId, 'liabilities');
+            receivablesCollectionRef = collection(db, 'budget_apps', firebaseConfig.projectId, 'receivables');
 
             unsubscribeTransactions = onSnapshot(query(transactionsCollectionRef), (snapshot) => {
                 transactions = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
@@ -696,7 +693,8 @@
             if (liabilityToSettle) {
                 try {
                     await addDoc(transactionsCollectionRef, { type: 'expense', description: `سداد مستحقات لـ ${liabilityToSettle.name} (${liabilityToSettle.description})`, amount: liabilityToSettle.amount, timestamp: serverTimestamp() });
-                    await deleteDoc(doc(liabilitiesCollectionRef.path, id));
+                    const docRef = doc(db, 'budget_apps', firebaseConfig.projectId, 'liabilities', id);
+                    await deleteDoc(docRef);
                 } catch (error) {
                     console.error("Error settling liability: ", error);
                     target.disabled = false;
@@ -719,7 +717,8 @@
             if (receivableToSettle) {
                 try {
                     await addDoc(transactionsCollectionRef, { type: 'income', description: `تحصيل مستحقات من ${receivableToSettle.name} (${receivableToSettle.description})`, amount: receivableToSettle.amount, timestamp: serverTimestamp() });
-                    await deleteDoc(doc(receivablesCollectionRef.path, id));
+                    const docRef = doc(db, 'budget_apps', firebaseConfig.projectId, 'receivables', id);
+                    await deleteDoc(docRef);
                 } catch (error) {
                     console.error("Error settling receivable: ", error);
                     target.disabled = false;
@@ -736,7 +735,10 @@
             if (!target) return;
             const id = target.dataset.id;
             if (target.classList.contains('delete-btn')) {
-                 if (id) deleteDoc(doc(transactionsCollectionRef.path, id));
+                 if (id) {
+                    const docRef = doc(db, 'budget_apps', firebaseConfig.projectId, 'transactions', id);
+                    deleteDoc(docRef);
+                 }
             } else if (target.classList.contains('edit-btn')) {
                 const transactionToEdit = transactions.find(t => t.id === id);
                 if (transactionToEdit) {
@@ -756,7 +758,7 @@
             const newDescription = editDescriptionInput.value;
             const newAmount = parseFloat(editAmountInput.value);
             if (id && newDescription && newAmount > 0) {
-                const docRef = doc(transactionsCollectionRef.path, id);
+                const docRef = doc(db, 'budget_apps', firebaseConfig.projectId, 'transactions', id);
                 await updateDoc(docRef, { description: newDescription, amount: newAmount });
                 closeEditModal();
             }
